@@ -844,6 +844,9 @@ class ImageEditAPINode:
             
             # 4. OpenAI Chat Completion 格式 (从 content 中提取 Markdown 图片链接)
             # 很多代理商会将 Gemini 生成的图片以 Markdown 链接形式放在 content 中
+            # 这种链接可能会有两种格式：url下载链接或者data URI格式
+            # A. url下载链接：![alt](https://example.com/image.png)
+            # B. data URI格式：![alt](data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA...==)
             if "choices" in data and len(data["choices"]) > 0:
                 print(f"[dapaoAPI] ✓ 检测到 choices 字段")
                 content = data["choices"][0].get("message", {}).get("content", "")
@@ -857,12 +860,23 @@ class ImageEditAPINode:
                     if match:
                         image_url = match.group(1)
                         print(f"[dapaoAPI] ✓ 从Markdown中提取到图片URL: {image_url[:80]}...")
-                        result = self._download_image_from_url(image_url)
-                        if result is not None:
-                            print(f"[dapaoAPI] ✓ 图片下载成功")
-                            return result
+                        # A. data URI 格式, 提取 base64 数据
+                        if image_url.startswith("data:image"):
+                            print(f"[dapaoAPI] ✓ 检测到 data URI 格式，提取 base64 数据")
+                            result = self._decode_base64_to_tensor(image_url)
+                            if result is not None:
+                                print(f"[dapaoAPI] ✓ Base64 图片解码成功")
+                                return result
+                            else:
+                                print(f"[dapaoAPI] ✗ Base64 图片解码失败")
                         else:
-                            print(f"[dapaoAPI] ✗ 图片下载失败")
+                            # B. HTTP URL 格式, 下载图片
+                            result = self._download_image_from_url(image_url)
+                            if result is not None:
+                                print(f"[dapaoAPI] ✓ 图片下载成功")
+                                return result
+                            else:
+                                print(f"[dapaoAPI] ✗ 图片下载失败")
                     else:
                         print(f"[dapaoAPI] ✗ 未匹配到 Markdown 格式")
                     
